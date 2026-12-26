@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Ledger and clock">
+  <defs>
+    <linearGradient id="dshcm-icon-ink" x1="9" y1="5" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d6bfe"/>
+      <stop offset="1" stop-color="#7667f4"/>
+    </linearGradient>
+  </defs>
+  <rect x="6.5" y="4.5" width="21.5" height="26.5" rx="5" fill="#eef2ff" stroke="url(#dshcm-icon-ink)" stroke-width="2.1"/>
+  <path d="M11.5 11.2h11.5" fill="none" stroke="url(#dshcm-icon-ink)" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="12.2" cy="16.3" r="1.25" fill="#6470f5"/>
+  <path d="M15.8 16.3h7" fill="none" stroke="#6470f5" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="12.2" cy="21.2" r="1.25" fill="#6470f5"/>
+  <path d="M15.8 21.2h4.2" fill="none" stroke="#6470f5" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="27" cy="27.3" r="6.1" fill="#fff7ed" stroke="#e79a24" stroke-width="2"/>
+  <path d="M27 23.9v3.5l2.3 1.5" fill="none" stroke="#d98617" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

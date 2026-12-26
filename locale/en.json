@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cost meter",
+    "description": "Shows balance, chat cost including subagents, and the price period beside the composer while the sidebar is open. Hovering grows the same card up and left to reveal this turn's cost and the remaining time. With the sidebar collapsed, or when the right side runs out of room (for example a right panel is open), it becomes a slim full-information strip above the composer. Costs are estimated from official CNY rates and session token usage."
+  }
+}

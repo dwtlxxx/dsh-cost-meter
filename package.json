@@ -1,0 +1,56 @@
+{
+  "name": "@local/dsh-cost-meter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DeepSeek Harness plugin: account balance, subagent-inclusive conversation cost, and the current peak/off-peak price period beside the composer.",
+  "type": "module",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cost-meter",
+    "pricing"
+  ],
+  "homepage": "https://github.com/dwtlxxx/dsh-cost-meter#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dwtlxxx/dsh-cost-meter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dwtlxxx/dsh-cost-meter/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}
