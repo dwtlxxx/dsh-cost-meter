@@ -1,6 +1,16 @@
 # 验证记录
 
-环境：DSH Desktop `0.3.0-rc.5`，Windows，1280×822 测试窗口（客户端 `documentElement.clientWidth/Height`）。实际界面没有随仓库附带截图或录屏；以下为自动测试与开发时真实 DOM 测量。
+环境：DSH Desktop `0.4.0-rc.1`，Windows，1280×822 测试窗口（客户端 `documentElement.clientWidth/Height`）。实际界面没有随仓库附带截图或录屏；以下为自动测试与开发时真实 DOM 测量。
+
+## DSH 0.4 兼容性验证（v0.2.0）
+
+- 升级后首次检查：DSH `0.4.0-rc.1`，插件 v0.1.0 被以 `incompatible-version` 拒绝，`requirements.engines.dsh = ^0.3.0-rc.5`，bundle 无 rows；实际运行版本由 `cordis_inspect` 的 `Runtime.getVersion` 确认。
+- 查阅升级指南：采用 `docs/upgrade-guide/v0.4.0-alpha.1/cordis-associate-colon/guide.zh.md`，把 Client 的 `inject` 从 `'remote.account'` 改为 `'remote:account'`（保留 `ctx.remote.account.getBalance` 属性访问）；`engines.dsh` 改为 `^0.4.0-rc.1`，包版本升到 `0.2.0`。
+- 其他指南判定不适用：`v0.4.0-alpha.2/transcript-width-variables`（本插件在输入区 dock，不使用 `--dsh-chat-content-width` / `--dsh-composer-card-max-width`）、`conversation-scroll-marks`（未设置滚动标记）、`v0.4.0-alpha.3/llm-type-map-declarations`（无 LLM map 条目），以及面向 agents/forge/workspace/search/input-trigger 的条目（本插件未使用）。旧 `v0.3.0-rc.4` 指南在旧运行版本 0.3.0-rc.5 之前，不适用。0.4.0-rc.1 没有单独的 `v0.4.0-rc.1` 指南目录，因此同时检查了新运行时源码/实时 DOM 的兼容面。
+- **0.4 的额外变化（实测发现）**：升级后 Client 列表里的子代理行已存在（`subagentCatalog` 有子项），但该子代理会话的投影未预加载（`byId[childId].projectionValues` 无 `costMeter`，子代理汇总初始为 `0:0:0`）。已增加 `missingSubagentIds` + 对每个缺失后代调用一次 `ctx.sessions.refreshProjections(id)`；实测加载后 `hasCost:true`，`subSignature` 从 `0:0:0` 恢复为与原 0.3 一致的子代理汇总（155 次调用），再与当前会话自己的 costMeter 相加。刷新以 sessionId 为作用域、每个后代只请求一次，不轮询。
+- 兼容面复核：`conversation.input.dock` 仍存在，standardProps 仍提供 `useProjection` / `useSessions` / `useDocumentPortal` / `sessionId`；`data-composer-seat`、`data-composer-card`、`data-conversation-content`、`data-content-phase`、`data-chat-running`、`data-chat-flow-kind`、`data-rightbar-col`、`data-sidebar-collapsed` 均仍由新版本输出；所有使用的 theme/type tokens 仍存在；`sessionProjections.register`、`wire.summary` 语义未变。`.composerSeat` 在 0.4 变成 `will-change: transform` 的 containing block，但插件 overlay 已通过 `useDocumentPortal` 挂到 document body，不受影响。
+- 重新安装：`remove_bundle` + `install_bundle`（本地目录）后 `application: applied`、version `0.2.0`、warnings `[]`；实时 `cordis_inspect` 的 `conversation.input.dock` occupants 出现 `{ id:"cost-meter", order:15, active:true }`。
+- 0.4 实时 DOM 回归：右侧模式 `card=[1139,692,132,100]`、`composer=[420,692,713,100]`、`running=[436,644,681,32]`；compact 所有文字 `scrollWidth==clientWidth`；余额读取成功；侧栏收起后 `strip=[420,658,713,28]` → settled `[228,658,713,28]`、`slot/seat` 正常占位、`running` 上移到 610，无重叠；完整结束态恢复右侧卡片。未捕获 error / unhandledrejection。
 
 ## 自动测试
 

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-cost-meter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "DeepSeek Harness plugin: account balance, subagent-inclusive conversation cost, and the current peak/off-peak price period beside the composer.",
   "type": "module",
@@ -36,7 +36,7 @@
     "README.md"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.5"
+    "dsh": "^0.4.0-rc.1"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

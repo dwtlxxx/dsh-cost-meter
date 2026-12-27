@@ -28,7 +28,9 @@
 
 ## 安装
 
-要求 DSH Desktop **0.3.0-rc.5**（`engines.dsh: ^0.3.0-rc.5`，在 Windows 上验证）。
+要求 DSH Desktop **0.4.0-rc.1** 或兼容的 0.4.x（`engines.dsh: ^0.4.0-rc.1`，在 Windows 上验证）。
+
+> **升级说明**：本版本（v0.2.0）适配 DSH 0.4（`remote:account` 关联服务键、`engines.dsh` 更新）；DSH 0.3.x 请使用 v0.1.0。安装 v0.2.0 后如仍显示旧版本，请在插件管理里重新加载/启用或用最新 `main` 重新安装本地 bundle。
 
 ```powershell
 git clone https://github.com/dwtlxxx/dsh-cost-meter.git
@@ -42,7 +44,7 @@ git clone https://github.com/dwtlxxx/dsh-cost-meter.git
 
 - **余额**：读取 DSH 已有账号服务 `ctx.remote.account.getBalance`；将充值钱包与 `bonusWallets`（赠金）按币种相加。只读现有接口，不接触或保存凭据；未登录显示“未登录”。
 - **余额拆分**（充值/赠金）通过余额值的 `aria-label` 与屏外完整说明提供给读屏，不使用会弹出 Windows 提示框的原生 `title`。
-- **花费**：Host 注册同步的 `costMeter` 会话投影，从 `assistant/attempt` / `assistant/message` 的提供方 `usage` 累计费用；不追加事件、不调用模型。Client 通过 `useProjection('costMeter')` 读取本会话，并用 `useSessions` 合并子代理会话的 `costMeter` 汇总（多层、排除 fork 与无关会话）。
+- **花费**：Host 注册同步的 `costMeter` 会话投影，从 `assistant/attempt` / `assistant/message` 的提供方 `usage` 累计费用；不追加事件、不调用模型。Client 通过 `useProjection('costMeter')` 读取本会话，并用 `useSessions` 合并子代理会话的 `costMeter` 汇总（多层、排除 fork 与无关会话）。DSH 0.4 中未打开的子代理会话不会预加载投影，插件会检测缺少 `costMeter` 的后代，并对每个后代调用一次 `ctx.sessions.refreshProjections(id)`，加载完成后自动计入（不轮询）。
 - **官方直连 CNY 牌价（2026-12-26 快照，元/百万 tokens）**：
 
 | 模型 | 时段 | 输入（缓存命中） | 输入（缓存未命中） | 输出 |
@@ -76,7 +78,7 @@ node test/client.test.mjs
 
 - 峰谷时段、2026–2027 法定节假日、下一次切换（7,300+ 边界时刻对比 Host 参考实现）、CNY 牌价；
 - 会话费用投影、Turn 累计/重置、重试与未定价；
-- 布局选择与右侧面板感知、流内横条与 `深度求索中` 不重叠的 DOM 结构、单卡展开/命中桥/点击与键盘、无三角/无 `title`、统一字阶、单段运动、子代理汇总、a11y、余额多钱包。
+- 布局选择与右侧面板感知、流内横条与 `深度求索中` 不重叠的 DOM 结构、单卡展开/命中桥/点击与键盘、无三角/无 `title`、统一字阶、单段运动、子代理汇总及缺失子代理投影的按需加载、a11y、余额多钱包。
 
 更详细的环境、DOM 实测数据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 

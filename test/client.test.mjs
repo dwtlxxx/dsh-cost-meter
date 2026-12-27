@@ -30,7 +30,10 @@ const tEn = translate(x.en)
 test('client registers with access to session summaries and no polling refresh', () => {
   assert.equal(definition.id, '@local/dsh-cost-meter')
   assert.equal(x.NS, 'dsh-cost-meter')
-  assert.deepEqual(plugin.inject, ['slots', 'locale', 'remote', 'remote.account', 'sessions'])
+  assert.deepEqual(plugin.inject, ['slots', 'locale', 'remote', 'remote:account', 'sessions'])
+  const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(manifest.version, '0.2.0')
+  assert.equal(manifest.engines.dsh, '^0.4.0-rc.1')
   assert.equal(source.includes('setInterval'), false)
   assert.equal(source.includes("addEventListener('focus'"), false)
   assert.equal('refresh' in x.zh, false)
@@ -72,6 +75,8 @@ test('performance guard: no View Transition snapshot, no secondary panel, CSS va
   assert.match(source, /const lastVars = Object\.create\(null\)/)
   assert.match(source, /if \(lastVars\[key\] === value\) return/)
   assert.match(source, /const now = useMinuteClock\(active\)/)
+  assert.match(source, /controller\.refreshProjections\(id\)/)
+  assert.match(source, /missingSubagentIds\(state, sessionId\)/)
   assert.equal(/formatDuration\b|formatAt\b|costTitle\b|balanceHint\b|balanceNote\b/.test(source), false)
 })
 
@@ -203,6 +208,17 @@ test('subagentTotals sums every descendant subagent cost/priced/unpriced but not
     },
   }
   assert.deepEqual(x.subagentTotals(state, 'root'), { costNano: 140, priced: 3, unpriced: 1 })
+  assert.deepEqual(x.missingSubagentIds(state, 'root'), [])
+  const lazyState = {
+    byId: {
+      root: { id: 'root' },
+      missing: { id: 'missing', parentId: 'root', origin: 'subagent' },
+      paid: { id: 'paid', parentId: 'root', origin: 'subagent', projectionValues: { costMeter: { conversationCostNano: 7, pricedCalls: 1, unpricedCalls: 0 } } },
+    },
+    projectionsBySession: { root: { values: { subagentCatalog: [{ id: 'missing' }, { id: 'paid' }] } } },
+  }
+  assert.deepEqual(x.missingSubagentIds(lazyState, 'root'), ['missing'])
+  assert.deepEqual(x.subagentTotals(lazyState, 'root'), { costNano: 7, priced: 1, unpriced: 0 })
   assert.deepEqual(x.subagentTotals({
     byId: { root: { id: 'root' }, stray: { id: 'stray', parentId: 'root', origin: 'subagent', projectionValues: { costMeter: { conversationCostNano: 500, pricedCalls: 5, unpricedCalls: 0 } } } },
     projectionsBySession: { root: { values: { subagentCatalog: [] } } },
