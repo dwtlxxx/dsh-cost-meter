@@ -69,19 +69,36 @@ window.__ModuleLoader__.load({
       return { mode: 'right', width: Math.max(CARD_MIN_WIDTH, Math.min(CARD_MAX_WIDTH, width)) }
     }
     // 本对话 = 当前会话自己的调用 + 全部后代子代理会话（Session 汇总投影；缺失后代按需加载投影）。
-    function scanSubagentViews(state, rootId, visit) {
-      if (!state || !state.byId || !rootId) return
+    // DSH 的 sessions 快照按引用替换：缓存每个快照的子代理索引与每个根会话的汇总，
+    // 让 totals/missing 两个选择器以及主栏/右栏面板共享同一次遍历。
+    const SUBAGENT_SNAPSHOTS = new WeakMap()
+    const EMPTY_SUBAGENT_SUMMARY = { totals: { costNano: 0, priced: 0, unpriced: 0 }, missing: [] }
+    function subagentSummary(state, rootId) {
+      if (!state || typeof state !== 'object' || !state.byId || !rootId) return EMPTY_SUBAGENT_SUMMARY
       // Fast path: the parent's catalog is already in the shared list snapshot. With no direct
       // subagent entries there can be no descendant spend, so avoid scanning every Session.
       const catalog = state.projectionsBySession?.[rootId]?.values?.subagentCatalog
-      if (Array.isArray(catalog) && catalog.length === 0) return
-      const children = new Map()
-      for (const summary of Object.values(state.byId)) {
-        if (!summary || typeof summary.parentId !== 'string' || summary.origin !== 'subagent') continue
-        const list = children.get(summary.parentId) || []
-        list.push(summary.id)
-        children.set(summary.parentId, list)
+      if (Array.isArray(catalog) && catalog.length === 0) return EMPTY_SUBAGENT_SUMMARY
+      let entry = SUBAGENT_SNAPSHOTS.get(state)
+      if (entry === undefined) {
+        entry = { children: null, summaries: new Map() }
+        SUBAGENT_SNAPSHOTS.set(state, entry)
       }
+      const cached = entry.summaries.get(rootId)
+      if (cached !== undefined) return cached
+      if (entry.children === null) {
+        const children = new Map()
+        for (const summary of Object.values(state.byId)) {
+          if (!summary || typeof summary.parentId !== 'string' || summary.origin !== 'subagent') continue
+          const list = children.get(summary.parentId) || []
+          list.push(summary.id)
+          children.set(summary.parentId, list)
+        }
+        entry.children = children
+      }
+      const children = entry.children
+      const totals = { costNano: 0, priced: 0, unpriced: 0 }
+      const missing = []
       const seen = new Set()
       const stack = [...(children.get(rootId) || [])]
       while (stack.length > 0) {
@@ -89,26 +106,25 @@ window.__ModuleLoader__.load({
         if (seen.has(id)) continue
         seen.add(id)
         const view = state.byId[id]?.projectionValues?.costMeter ?? state.projectionsBySession?.[id]?.values?.costMeter
-        visit(id, view)
+        if (view === undefined || view === null) missing.push(id)
+        else {
+          totals.costNano += view.conversationCostNano ?? 0
+          totals.priced += view.pricedCalls ?? 0
+          totals.unpriced += view.unpricedCalls ?? 0
+        }
         for (const child of children.get(id) || []) stack.push(child)
       }
+      const summary = { totals, missing }
+      entry.summaries.set(rootId, summary)
+      return summary
     }
     function subagentTotals(state, rootId) {
-      const totals = { costNano: 0, priced: 0, unpriced: 0 }
-      scanSubagentViews(state, rootId, (_id, view) => {
-        if (!view) return
-        totals.costNano += view.conversationCostNano ?? 0
-        totals.priced += view.pricedCalls ?? 0
-        totals.unpriced += view.unpricedCalls ?? 0
-      })
-      return totals
+      return subagentSummary(state, rootId).totals
     }
     // DSH 0.4 no longer preloads child-session projections for a closed subagent catalog row.
     // Ask the Session controller to load only the still-missing descendants.
     function missingSubagentIds(state, rootId) {
-      const missing = []
-      scanSubagentViews(state, rootId, (id, view) => { if (!view) missing.push(id) })
-      return missing
+      return subagentSummary(state, rootId).missing
     }
     const zh = {
       title: '费用与时段', balance: '余额', turn: '本轮花费', conversation: '本对话花费', rateTime: '峰谷时间',
@@ -258,7 +274,28 @@ window.__ModuleLoader__.load({
       }, [enabled])
       return now
     }
+    // 余额是账号级数据；主栏与右侧栏的多个 CostPanel 共享同一次请求与 30 秒成功结果。
+    // 失败/未登录结果不缓存、共享 in-flight 在结算后立即释放，重试仍由各面板原有逻辑驱动。
+    function createBalanceRequester(fetchBalance, now = () => Date.now(), ttlMs = 30000) {
+      let cached = null
+      let inFlight = null
+      return () => {
+        if (cached !== null && now() - cached.at < ttlMs) return Promise.resolve(cached.result)
+        if (inFlight !== null) return inFlight
+        const tracked = Promise.resolve().then(fetchBalance).then(result => {
+          if (result?.ok === true && result.value?.status === 'ready') {
+            cached = { at: now(), result }
+          }
+          return result
+        })
+        inFlight = tracked
+        const release = () => { if (inFlight === tracked) inFlight = null }
+        tracked.then(release, release)
+        return tracked
+      }
+    }
     function makePanel(ctx, remote, readClientMetadata) {
+      const requestBalance = createBalanceRequester(() => remote.account.getBalance(readClientMetadata()))
       return function CostPanel({ useProjection, t, sessionId, useDocumentPortal, useSessions }) {
         const projection = useProjection('costMeter')
         const active = projection?.active === true
@@ -277,10 +314,10 @@ window.__ModuleLoader__.load({
         const previousActiveRef = React.useRef(active)
         const subSignature = useSessions(state => {
           const totals = subagentTotals(state, sessionId)
-          return `${totals.costNano}:${totals.priced}:${totals.unpriced}`
+          return `${totals.costNano}:${totals.priced}:${totals.unpriced}|${missingSubagentIds(state, sessionId).join(',')}`
         })
-        const missingSubagentSignature = useSessions(state => missingSubagentIds(state, sessionId).join(','))
-        const subParts = String(subSignature || '0:0:0').split(':').map(Number)
+        const [subTotalsPart, missingSubagentSignature = ''] = String(subSignature || '0:0:0|').split('|')
+        const subParts = subTotalsPart.split(':').map(Number)
         const subCostNano = subParts[0] || 0, subPriced = subParts[1] || 0, subUnpriced = subParts[2] || 0
         // 只直接写 CSS 变量，避免侧栏动画期间每帧 setState/re-render；也不使用整页 ViewTransition 快照。
         React.useEffect(() => {
@@ -385,7 +422,7 @@ window.__ModuleLoader__.load({
             }
           }
           setBalance(previous => previous.status === 'ready' ? previous : { status: 'loading', data: null })
-          Promise.resolve().then(() => remote.account.getBalance(readClientMetadata())).then(result => {
+          requestBalance().then(result => {
             if (seq !== requestRef.current || !aliveRef.current) return
             lastLoadedAtRef.current = Date.now()
             if (!result.ok || (result.value !== null && result.value.status !== 'ready')) { markError(); return }
@@ -553,7 +590,7 @@ window.__ModuleLoader__.load({
     Object.defineProperty(plugin, '__test', {
       value: {
         NS, P, CSS, zh, en, HOLIDAYS, HOLIDAY_YEARS, classifyBeijingTime, nextTransitionAt, beijingParts, calendarCoversWindow,
-        chooseLayout, subagentTotals, missingSubagentIds, formatCost, costText, formatDurationCompact, formatBalance, parseDecimalToMicros, formatMicros,
+        chooseLayout, subagentTotals, missingSubagentIds, createBalanceRequester, formatCost, costText, formatDurationCompact, formatBalance, parseDecimalToMicros, formatMicros,
         geometry: { CARD_MIN_WIDTH, CARD_MAX_WIDTH, CARD_GAP, CARD_EDGE_MARGIN, EMPTY_COMPOSER_HEIGHT, EXPANDED_WIDTH, EXPANDED_HEIGHT },
       },
     })

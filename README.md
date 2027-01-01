@@ -59,7 +59,7 @@ git clone https://github.com/dwtlxxx/dsh-cost-meter.git
 
 ## 数据刷新与性能
 
-- 余额只在对话挂载、Turn 结束约 1.2s、页面重新可见且距上次 >30s、展开且距上次 >30s 时读取；后台标签页不请求；无轮询。
+- 余额只在对话挂载、Turn 结束约 1.2s、页面重新可见且距上次 >30s、展开且距上次 >30s 时读取；主栏/右栏多个面板共享同一请求与 30 秒成功缓存（失败/未登录不缓存）；后台标签页不请求；无轮询。
 - 月度/分钟切换只在 `active` 对话运行分钟时钟；`nextTransitionAt` 按北京时间日界直接计算下一个 09:00 / 14:00 候选，并用分钟 `useMemo` 缓存。
 - 布局测量经 rAF 合并，位置/宽度直接写 CSS 变量并缓存未变化的写入；只有右侧 ↔ 上方模式变化才 setState。
 - 无 ViewTransition 整页快照、无每帧 React 布局状态、无 `window focus` 请求、无全局 Esc 焦点抢占；卸载清理所有 observer、rAF、监听与定时器。
@@ -74,11 +74,11 @@ node test/projection.test.mjs
 node test/client.test.mjs
 ```
 
-共 **40 项**（pricing 11、projection 9、client 20），覆盖：
+共 **41 项**（pricing 11、projection 9、client 21），覆盖：
 
 - 峰谷时段、2026–2027 法定节假日、下一次切换（7,300+ 边界时刻对比 Host 参考实现）、CNY 牌价；
 - 会话费用投影、Turn 累计/重置、重试与未定价；
-- 布局选择与右侧面板感知、流内横条与 `深度求索中` 不重叠的 DOM 结构、单卡展开/命中桥/点击与键盘、无三角/无 `title`、统一字阶、单段运动、子代理汇总及缺失子代理投影的按需加载、a11y、余额多钱包。
+- 布局选择与右侧面板感知、流内横条与 `深度求索中` 不重叠的 DOM 结构、单卡展开/命中桥/点击与键盘、无三角/无 `title`、统一字阶、单段运动、子代理汇总及缺失子代理投影的按需加载、子代理快照缓存、余额请求 single-flight、a11y、余额多钱包。
 
 更详细的环境、DOM 实测数据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
@@ -92,7 +92,7 @@ dsh-cost-meter/
 ├─ lib/projection.js        会话费用投影（纯同步折叠）
 ├─ locale/zh.json, en.json  插件标题与描述
 ├─ icon.svg                 账本 + 时钟图标
-├─ test/*.test.mjs          40 项测试
+├─ test/*.test.mjs          41 项测试
 ├─ docs/VERIFICATION.md     验证记录与已知限制
 └─ README.md
 ```

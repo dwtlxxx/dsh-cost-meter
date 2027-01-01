@@ -12,14 +12,32 @@
 - 重新安装：`remove_bundle` + `install_bundle`（本地目录）后 `application: applied`、version `0.2.0`、warnings `[]`；实时 `cordis_inspect` 的 `conversation.input.dock` occupants 出现 `{ id:"cost-meter", order:15, active:true }`。
 - 0.4 实时 DOM 回归：右侧模式 `card=[1139,692,132,100]`、`composer=[420,692,713,100]`、`running=[436,644,681,32]`；compact 所有文字 `scrollWidth==clientWidth`；余额读取成功；侧栏收起后 `strip=[420,658,713,28]` → settled `[228,658,713,28]`、`slot/seat` 正常占位、`running` 上移到 610，无重叠；完整结束态恢复右侧卡片。未捕获 error / unhandledrejection。
 
+## 右宽度拖拽条命中区复核（DSH 0.4.0-rc.2，2026-12-31）
+
+- **结论：保持原右侧卡片布局，不为右宽度拖拽条增加避让或回退。** 曾尝试把 hover 展开态也纳入安全区，要求卡片右缘位于手柄右侧并预留 264px；这使卡片约到 1784px 才恢复，1280/1600 只剩横条，属于过度修正，已完整回退。
+- **命中区事实**：DSH 的 `.composerSeat` 覆盖整列底部，`z-index: 9`，背景遮罩在座位顶部下 36px 起完全不透明，且无 `pointer-events: none`；主会话右拖拽条 `.widthHandle` 整高但 `z-index: 0`。1280×822 下座位约从 `y=692` 起，紧凑卡片 `card=[1139,692,132,100]` 整体位于该座位带内；手柄在 `y≥692` 的部分本来就被座位覆盖、不可交互也不显示 hover。故原报告“紧凑卡片覆盖手柄下半段 100px、遮挡其命中区”的前提不成立。
+- **真正的重叠**：只有鼠标停在卡片上展开到 `264×160` 时，展开层会覆盖手柄中段（约 `y=526–686`）；手柄顶部至展开层上缘约 526px 仍可抓取。该状态为临时 hover 覆盖，不足以用 strip 取代 1280–1600 的常驻右侧卡片。
+- **几何限制**：1280、右栏关闭时手柄右侧仅约 129px，小于 `CARD_MIN_WIDTH=132`，更无法容纳 264px 展开宽度；在“保持原位紧凑卡片、展开右缘固定、不改动画”的约束下，不存在同时让紧凑态与展开态都零覆盖手柄的布局。
+- **当时结论**：F2 回退后，`client.js`、`test/client.test.mjs`、README 与插件运行逻辑一度保持 v0.2.0 原样；后续性能优化仅在 `client.js`/测试中做缓存与 single-flight，不涉及布局、动画或计费规则，见下节。后续若要求展开态也零覆盖，需要单独允许调整展开位置/动画或缩小卡片，不在本轮范围内。
+
+## 性能复核与优化（2026-12-31）
+
+- **复核基线**：当前 `401` 个会话目录中 `169` 份有 `costMeter` 缓存，合计约 `85.7 KB`、最大单份 `13.4 KB / 276 turns`；`turns` 历史桶在真实规模下不是瓶颈，本轮未改 Host 投影/计费逻辑，避免为低收益动核心状态。
+- **优化 1（Client 子代理扫描）**：把 `subagentTotals` 与 `missingSubagentIds` 合并进同一个 `useSessions` 订阅；在同一份 sessions 快照上缓存子代理 children 索引和每个根会话的 `{totals, missing}` 快照，主栏/右栏面板共享同一次遍历。纯函数基准（20 个子代理）：
+  - 优化前两个选择器：300 / 1,000 / 5,000 会话约 `0.032 / 0.093 / 0.791 ms`；
+  - 优化后冷路径（每份新快照一次）：约 `0.024 / 0.051 / 0.422 ms`；同一快照重复查询约 `0.0002 ms`。
+- **优化 2（余额请求）**：所有 `CostPanel` 共享一个 `createBalanceRequester`；并发请求合并为 single-flight，成功的 ready 结果缓存 30 秒，失败/未登录结果不缓存；各面板原有 30 秒节流、错误重试和可见性刷新保留。右栏多实例同时挂载/刷新时不再重复调用 `getBalance`。
+- **未改动**：布局 rAF/ResizeObserver/CSS 变量、Host 投影、计费牌价、动画与 UI。
+- **回归**：`client.test.mjs` 新增缓存与 single-flight 用例；完整测试 41 项全部通过（pricing 11、projection 9、client 21）。
+
 ## 自动测试
 
-当前共 **40 项**：`pricing` 11、`projection` 9、`client` 20。全部通过。
+当前共 **41 项**：`pricing` 11、`projection` 9、`client` 21。全部通过。
 
 ```text
 node test/pricing.test.mjs      11 pass
 node test/projection.test.mjs    9 pass
-node test/client.test.mjs       20 pass
+node test/client.test.mjs       21 pass
 ```
 
 `client.test.mjs` 覆盖重点：

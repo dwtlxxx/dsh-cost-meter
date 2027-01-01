@@ -77,6 +77,8 @@ test('performance guard: no View Transition snapshot, no secondary panel, CSS va
   assert.match(source, /const now = useMinuteClock\(active\)/)
   assert.match(source, /controller\.refreshProjections\(id\)/)
   assert.match(source, /missingSubagentIds\(state, sessionId\)/)
+  assert.equal((source.match(/useSessions\(state =>/g) || []).length, 1)
+  assert.match(source, /createBalanceRequester/)
   assert.equal(/formatDuration\b|formatAt\b|costTitle\b|balanceHint\b|balanceNote\b/.test(source), false)
 })
 
@@ -225,6 +227,61 @@ test('subagentTotals sums every descendant subagent cost/priced/unpriced but not
   }, 'root'), { costNano: 0, priced: 0, unpriced: 0 })
   assert.deepEqual(x.subagentTotals({ byId: {} }, 'root'), { costNano: 0, priced: 0, unpriced: 0 })
   assert.deepEqual(x.subagentTotals(state, 'missing'), { costNano: 0, priced: 0, unpriced: 0 })
+})
+
+test('subagent scans are cached per sessions snapshot and balance requests are single-flight', async () => {
+  const state = {
+    byId: {
+      root: { id: 'root' },
+      paid: { id: 'paid', parentId: 'root', origin: 'subagent', projectionValues: { costMeter: { conversationCostNano: 7, pricedCalls: 1, unpricedCalls: 0 } } },
+      missing: { id: 'missing', parentId: 'root', origin: 'subagent' },
+    },
+    projectionsBySession: { root: { values: { subagentCatalog: [{ id: 'paid' }, { id: 'missing' }] } } },
+  }
+  const totals = x.subagentTotals(state, 'root')
+  assert.deepEqual(totals, { costNano: 7, priced: 1, unpriced: 0 })
+  assert.deepEqual(x.missingSubagentIds(state, 'root'), ['missing'])
+  assert.equal(x.subagentTotals(state, 'root'), totals)
+  assert.equal(x.missingSubagentIds(state, 'root'), x.missingSubagentIds(state, 'root'))
+  const next = {
+    ...state,
+    byId: {
+      ...state.byId,
+      missing: { id: 'missing', parentId: 'root', origin: 'subagent', projectionValues: { costMeter: { conversationCostNano: 5, pricedCalls: 1, unpricedCalls: 0 } } },
+    },
+  }
+  assert.deepEqual(x.subagentTotals(next, 'root'), { costNano: 12, priced: 2, unpriced: 0 })
+  assert.deepEqual(x.missingSubagentIds(next, 'root'), [])
+
+  let calls = 0
+  let clock = 1000
+  const ready = { ok: true, value: { status: 'ready', value: [{ currency: 'CNY', balance: '1.00' }], bonusWallets: [] } }
+  const request = x.createBalanceRequester(async () => { calls += 1; return ready }, () => clock)
+  const [first, second] = await Promise.all([request(), request()])
+  assert.equal(calls, 1)
+  assert.equal(first, ready)
+  assert.equal(second, ready)
+  await request()
+  assert.equal(calls, 1)
+  clock += 30001
+  await request()
+  assert.equal(calls, 2)
+
+  let failures = 0
+  const failing = x.createBalanceRequester(async () => {
+    failures += 1
+    if (failures === 1) throw new Error('boom')
+    return ready
+  }, () => clock)
+  await assert.rejects(failing(), /boom/)
+  await failing()
+  assert.equal(failures, 2)
+
+  let signedOutCalls = 0
+  const signedOut = x.createBalanceRequester(async () => { signedOutCalls += 1; return { ok: true, value: null } }, () => clock)
+  await signedOut()
+  await signedOut()
+  assert.equal(signedOutCalls, 2)
 })
 
 test('optimized nextTransitionAt matches the host reference around every daily boundary', () => {
